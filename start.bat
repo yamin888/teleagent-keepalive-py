@@ -1,6 +1,5 @@
 @echo off
-chcp 65001 >nul
-title TeleAgent ä¿æ´»è¿è¡Œä¸­ â€”â€” å…³é—­æ­¤çª—å£ = åœæ­¢ä¿æ´»
+title TeleAgent ±£»îÔËÐÐÖÐ ¡ª¡ª ¹Ø±Õ´Ë´°¿Ú = Í£Ö¹±£»î
 cd /d "%~dp0"
 
 set "PYEXE="
@@ -10,16 +9,16 @@ if not defined PYEXE (
     python --version >nul 2>nul && set "PYEXE=python"
 )
 if not defined PYEXE (
-    echo å°šæœªå®‰è£…ï¼Œè¯·å…ˆåŒå‡» install.bat
+    echo ÉÐÎ´°²×°£¬ÇëÏÈË«»÷ install.bat
     pause
     exit /b 1
 )
 
-rem 3 ç§’åŽè‡ªåŠ¨æ‰“å¼€é¢æ¿
+rem 3 Ãëºó×Ô¶¯´ò¿ªÃæ°å
 start "" cmd /c "timeout /t 3 /nobreak >nul && start http://127.0.0.1:8591"
 
-echo æœåŠ¡å¯åŠ¨ä¸­ï¼Œæµè§ˆå™¨å°†è‡ªåŠ¨æ‰“å¼€ http://127.0.0.1:8591
-echo ä¿æ´»æŒç»­è¿è¡Œï¼šä¿æŒæœ¬çª—å£å¼€å¯å³å¯ï¼›å…³é—­çª—å£ = åœæ­¢ä¿æ´»ã€‚
+echo ·þÎñÆô¶¯ÖÐ£¬ä¯ÀÀÆ÷½«×Ô¶¯´ò¿ª http://127.0.0.1:8591
+echo ±£»î³ÖÐøÔËÐÐ£º±£³Ö±¾´°¿Ú¿ªÆô¼´¿É£»¹Ø±Õ´°¿Ú = Í£Ö¹±£»î¡£
 echo.
 "%PYEXE%" -X utf8 main.py run
 pause

@@ -1,14 +1,13 @@
 @echo off
-chcp 65001 >nul
-title TeleAgent ä¿æ´» ä¸€é”®å®‰è£…
+title TeleAgent ±£»î Ò»¼ü°²×°
 cd /d "%~dp0"
 
 echo ==============================================
-echo   TeleAgent å¤šè´¦å·ä¿æ´»é¢æ¿  ä¸€é”®å®‰è£…
+echo   TeleAgent ¶àÕËºÅ±£»îÃæ°å  Ò»¼ü°²×°
 echo ==============================================
 echo.
 
-rem ---------- [1/4] æ£€æµ‹/å®‰è£… Python ----------
+rem ---------- [1/4] ¼ì²â/°²×° Python ----------
 set "PYEXE="
 if exist ".venv\Scripts\python.exe" set "PYEXE=.venv\Scripts\python.exe"
 if not defined PYEXE (
@@ -20,90 +19,90 @@ if defined PYEXE (
 )
 
 if not defined PYEXE (
-    echo [1/4] æœªæ£€æµ‹åˆ° Python 3.10+ï¼Œè‡ªåŠ¨å®‰è£…ä¸­ï¼ˆç”¨æˆ·çº§å®‰è£…ï¼Œæ— éœ€ç®¡ç†å‘˜ï¼‰...
+    echo [1/4] Î´¼ì²âµ½ Python 3.10+£¬×Ô¶¯°²×°ÖÐ£¨ÓÃ»§¼¶°²×°£¬ÎÞÐè¹ÜÀíÔ±£©...
     set "PYINSTALLER=%TEMP%\python-3.12.8-amd64.exe"
     if not exist "%PYINSTALLER%" (
         powershell -NoProfile -Command "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; try{ Invoke-WebRequest 'https://mirrors.huaweicloud.com/python/3.12.8/python-3.12.8-amd64.exe' -OutFile $env:PYINSTALLER -UseBasicParsing }catch{ try{ Invoke-WebRequest 'https://registry.npmmirror.com/-/binary/python/3.12.8/python-3.12.8-amd64.exe' -OutFile $env:PYINSTALLER -UseBasicParsing }catch{ Invoke-WebRequest 'https://www.python.org/ftp/python/3.12.8/python-3.12.8-amd64.exe' -OutFile $env:PYINSTALLER -UseBasicParsing } }"
     )
     if not exist "%PYINSTALLER%" (
-        echo     ä¸‹è½½å¤±è´¥ï¼Œè¯·æ‰‹åŠ¨å®‰è£… Python 3.12 åŽé‡è¯•ï¼šhttps://www.python.org/downloads/
+        echo     ÏÂÔØÊ§°Ü£¬ÇëÊÖ¶¯°²×° Python 3.12 ºóÖØÊÔ£ºhttps://www.python.org/downloads/
         pause
         exit /b 1
     )
     "%PYINSTALLER%" /quiet InstallAllUsers=0 PrependPath=1 TargetDir="%LOCALAPPDATA%\Python312" Include_test=0
     set "PYEXE=%LOCALAPPDATA%\Python312\python.exe"
     if not exist "%PYEXE%" (
-        echo     Python å®‰è£…å¤±è´¥ï¼Œè¯·æ‰‹åŠ¨å®‰è£…åŽé‡è¯•ã€‚
+        echo     Python °²×°Ê§°Ü£¬ÇëÊÖ¶¯°²×°ºóÖØÊÔ¡£
         pause
         exit /b 1
     )
-    echo     Python å®‰è£…å®Œæˆã€‚
+    echo     Python °²×°Íê³É¡£
 ) else (
-    echo [1/4] å·²æ£€æµ‹åˆ° Pythonã€‚
+    echo [1/4] ÒÑ¼ì²âµ½ Python¡£
 )
 
-rem ---------- [2/4] è™šæ‹ŸçŽ¯å¢ƒ + ä¾èµ– ----------
-echo [2/4] å®‰è£…ä¾èµ–ï¼ˆå›½å†…é•œåƒä¼˜å…ˆï¼Œé¦–æ¬¡çº¦ 1-3 åˆ†é’Ÿï¼‰...
+rem ---------- [2/4] ÐéÄâ»·¾³ + ÒÀÀµ ----------
+echo [2/4] °²×°ÒÀÀµ£¨¹úÄÚ¾µÏñÓÅÏÈ£¬Ê×´ÎÔ¼ 1-3 ·ÖÖÓ£©...
 if not exist ".venv\Scripts\python.exe" "%PYEXE%" -m venv .venv
 set "PYEXE=.venv\Scripts\python.exe"
 "%PYEXE%" -m pip install -q --upgrade pip --timeout 15 -i https://pypi.tuna.tsinghua.edu.cn/simple >nul 2>nul
 "%PYEXE%" -m pip install -q -r requirements.txt --timeout 15 -i https://pypi.tuna.tsinghua.edu.cn/simple
 if errorlevel 1 (
-    echo     æ¸…åŽé•œåƒå¤±è´¥ï¼Œæ”¹ç”¨é˜¿é‡Œäº‘é•œåƒé‡è¯•...
+    echo     Çå»ª¾µÏñÊ§°Ü£¬¸ÄÓÃ°¢ÀïÔÆ¾µÏñÖØÊÔ...
     "%PYEXE%" -m pip install -q -r requirements.txt --timeout 15 -i https://mirrors.aliyun.com/pypi/simple/
 )
 if errorlevel 1 (
-    echo     é˜¿é‡Œäº‘é•œåƒå¤±è´¥ï¼Œæ”¹ç”¨å®˜æ–¹æºé‡è¯•...
+    echo     °¢ÀïÔÆ¾µÏñÊ§°Ü£¬¸ÄÓÃ¹Ù·½Ô´ÖØÊÔ...
     "%PYEXE%" -m pip install -q -r requirements.txt --timeout 20
 )
 if errorlevel 1 (
-    echo     ä¾èµ–å®‰è£…å¤±è´¥ï¼Œè¯·æ£€æŸ¥ç½‘ç»œåŽé‡è¯•ã€‚
+    echo     ÒÀÀµ°²×°Ê§°Ü£¬Çë¼ì²éÍøÂçºóÖØÊÔ¡£
     pause
     exit /b 1
 )
-echo     ä¾èµ–å®‰è£…å®Œæˆã€‚
+echo     ÒÀÀµ°²×°Íê³É¡£
 
-rem ---------- [3/4] åˆå§‹åŒ–é…ç½® ----------
-echo [3/4] åˆå§‹åŒ–é…ç½®...
+rem ---------- [3/4] ³õÊ¼»¯ÅäÖÃ ----------
+echo [3/4] ³õÊ¼»¯ÅäÖÃ...
 if exist "data\config.yaml" (
-    echo     å·²å­˜åœ¨ data\config.yamlï¼Œè·³è¿‡ï¼ˆè´¦å·å¯åœ¨é¢æ¿é‡ŒåŠ ï¼‰ã€‚
+    echo     ÒÑ´æÔÚ data\config.yaml£¬Ìø¹ý£¨ÕËºÅ¿ÉÔÚÃæ°åÀï¼Ó£©¡£
     goto config_done
 )
 :ask_login
 set "TA_LOGIN="
-set /p TA_LOGIN=  è¯·è¾“å…¥ç™»å½•ç”¨æˆ·åï¼ˆå®˜ç½‘ç™»å½•çš„ç”¨æˆ·åï¼‰:
+set /p TA_LOGIN=  ÇëÊäÈëµÇÂ¼ÓÃ»§Ãû£¨¹ÙÍøµÇÂ¼µÄÓÃ»§Ãû£©:
 if "%TA_LOGIN%"=="" goto ask_login
 :ask_pwd
 set "TA_PASSWORD="
-set /p TA_PASSWORD=  è¯·è¾“å…¥ç™»å½•å¯†ç :
+set /p TA_PASSWORD=  ÇëÊäÈëµÇÂ¼ÃÜÂë:
 if "%TA_PASSWORD%"=="" goto ask_pwd
 set "TA_PHONE="
-set /p TA_PHONE=  æ‰‹æœºå·ï¼ˆå¯å›žè½¦è·³è¿‡ï¼‰:
+set /p TA_PHONE=  ÊÖ»úºÅ£¨¿É»Ø³µÌø¹ý£©:
 set "TA_NAME="
-set /p TA_NAME=  å¤‡æ³¨åï¼ˆå¯å›žè½¦è·³è¿‡ï¼‰:
+set /p TA_NAME=  ±¸×¢Ãû£¨¿É»Ø³µÌø¹ý£©:
 "%PYEXE%" tools\make_config.py
 if errorlevel 1 (
-    echo     é…ç½®ç”Ÿæˆå¤±è´¥ï¼Œè¯·é‡è¯•ã€‚
+    echo     ÅäÖÃÉú³ÉÊ§°Ü£¬ÇëÖØÊÔ¡£
     pause
     exit /b 1
 )
 echo.
-echo     â˜… é¢æ¿åœ°å€  http://127.0.0.1:8591
-echo     â˜… é¢æ¿è´¦å·  admin
-echo     â˜… é¢æ¿å¯†ç   adminï¼ˆç™»å½•åŽå»ºè®®åœ¨ã€Œâš™ å…¨å±€é…ç½®ã€é‡Œä¿®æ”¹ï¼‰
+echo     ¡ï Ãæ°åµØÖ·  http://127.0.0.1:8591
+echo     ¡ï Ãæ°åÕËºÅ  admin
+echo     ¡ï Ãæ°åÃÜÂë  admin£¨µÇÂ¼ºó½¨ÒéÔÚ¡¸È«¾ÖÅäÖÃ¡¹ÀïÐÞ¸Ä£©
 echo.
 :config_done
 
-rem ---------- [3.5/4] å¼€æœºè‡ªå¯ï¼ˆä¿æ´»å¿…é¡»æŒç»­è¿è¡Œï¼Œäº‘ç”µè„‘é‡å¯åŽè‡ªåŠ¨æ‹‰èµ·ï¼‰ ----------
-echo     è®¾ç½®å¼€æœºè‡ªå¯ï¼ˆWindows è®¡åˆ’ä»»åŠ¡ï¼Œå¯åœ¨é¢æ¿å…¨å±€é…ç½®é‡Œå…³é—­ï¼‰...
+rem ---------- [3.5/4] ¿ª»ú×ÔÆô£¨±£»î±ØÐë³ÖÐøÔËÐÐ£¬ÔÆµçÄÔÖØÆôºó×Ô¶¯À­Æð£© ----------
+echo     ÉèÖÃ¿ª»ú×ÔÆô£¨Windows ¼Æ»®ÈÎÎñ£¬¿ÉÔÚÃæ°åÈ«¾ÖÅäÖÃÀï¹Ø±Õ£©...
 schtasks /create /tn "TeleAgentKeepalive" /sc onlogon /tr "powershell -WindowStyle Hidden -ExecutionPolicy Bypass -File \"%~dp0start-py.ps1\"" /f >nul 2>nul
 if errorlevel 1 (
-    echo     æ³¨æ„ï¼šå¼€æœºè‡ªå¯æ³¨å†Œå¤±è´¥ï¼ˆæƒé™ä¸è¶³æˆ–éž Windowsï¼‰ï¼Œå¯ç¨åŽåœ¨é¢æ¿å…¨å±€é…ç½®é‡Œå¼€å¯ã€‚
+    echo     ×¢Òâ£º¿ª»ú×ÔÆô×¢²áÊ§°Ü£¨È¨ÏÞ²»×ã»ò·Ç Windows£©£¬¿ÉÉÔºóÔÚÃæ°åÈ«¾ÖÅäÖÃÀï¿ªÆô¡£
 ) else (
-    echo     å¼€æœºè‡ªå¯å·²å¯ç”¨ã€‚
+    echo     ¿ª»ú×ÔÆôÒÑÆôÓÃ¡£
 )
 echo.
 
-rem ---------- [4/4] å¯åŠ¨ ----------
-echo [4/4] å®‰è£…å®Œæˆï¼Œå¯åŠ¨æœåŠ¡...
+rem ---------- [4/4] Æô¶¯ ----------
+echo [4/4] °²×°Íê³É£¬Æô¶¯·þÎñ...
 call "%~dp0start.bat"
