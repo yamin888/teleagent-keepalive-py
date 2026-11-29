@@ -94,6 +94,16 @@ echo     ★ 面板密码  admin（登录后建议在「⚙ 全局配置」里�
 echo.
 :config_done
 
+rem ---------- [3.5/4] 开机自启（保活必须持续运行，云电脑重启后自动拉起） ----------
+echo     设置开机自启（Windows 计划任务，可在面板全局配置里关闭）...
+schtasks /create /tn "TeleAgentKeepalive" /sc onlogon /tr "powershell -WindowStyle Hidden -ExecutionPolicy Bypass -File \"%~dp0start-py.ps1\"" /f >nul 2>nul
+if errorlevel 1 (
+    echo     注意：开机自启注册失败（权限不足或非 Windows），可稍后在面板全局配置里开启。
+) else (
+    echo     开机自启已启用。
+)
+echo.
+
 rem ---------- [4/4] 启动 ----------
 echo [4/4] 安装完成，启动服务...
 call "%~dp0start.bat"

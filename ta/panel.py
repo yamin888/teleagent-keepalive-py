@@ -201,6 +201,7 @@ def build_app(runner, cfg, log):
             'points': cfg.get('points') or {},
             'notify': cfg.get('notify') or {},
             'stagger_sec': cfg.get('stagger_sec', 20),
+            'autostart': await run_bg(runner.autostart_status),
         })
 
     @app.post('/api/settings')

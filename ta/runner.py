@@ -1,4 +1,6 @@
 # 多账号 runner：按配置创建 AccountSession，错峰启动，统一生命周期
+import os
+import subprocess
 import threading
 
 from .session import AccountSession
@@ -158,6 +160,42 @@ class Runner:
         self.write_config()
         return s.name
 
+    # ---------- 开机自启（Windows 计划任务；保活项目必须持续运行，默认启用） ----------
+    TASK_NAME = 'TeleAgentKeepalive'
+
+    def autostart_status(self):
+        if os.name != 'nt':
+            return {'supported': False, 'enabled': False}
+        try:
+            r = subprocess.run(['schtasks', '/query', '/tn', self.TASK_NAME],
+                               capture_output=True, text=True, timeout=15,
+                               creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+            return {'supported': True, 'enabled': r.returncode == 0}
+        except Exception:
+            return {'supported': True, 'enabled': False}
+
+    def set_autostart(self, enabled: bool):
+        if os.name != 'nt':
+            raise ValueError('开机自启仅支持 Windows（Linux/Docker 请用 systemd/restart: unless-stopped）')
+        flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+        if enabled:
+            script = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                  'start-py.ps1')
+            cmd = (f'powershell -WindowStyle Hidden -ExecutionPolicy Bypass '
+                   f'-File "{script}"')
+            r = subprocess.run(['schtasks', '/create', '/tn', self.TASK_NAME, '/sc', 'onlogon',
+                                '/tr', cmd, '/f'],
+                               capture_output=True, text=True, timeout=20, creationflags=flags)
+            if r.returncode != 0:
+                raise ValueError('注册计划任务失败：' + (r.stderr or r.stdout or '').strip()[:120])
+            self.log.info('Runner', '开机自启已开启（计划任务 TeleAgentKeepalive）')
+        else:
+            r = subprocess.run(['schtasks', '/delete', '/tn', self.TASK_NAME, '/f'],
+                               capture_output=True, text=True, timeout=20, creationflags=flags)
+            if r.returncode != 0:
+                raise ValueError('删除计划任务失败：' + (r.stderr or r.stdout or '').strip()[:120])
+            self.log.info('Runner', '开机自启已关闭')
+
     def update_global(self, patch: dict):
         """更新全局配置：panel/points/notify/stagger_sec，写回并热生效"""
         with self.state_lock:
@@ -175,6 +213,8 @@ class Runner:
                     if v:  # 密码留空 = 不修改
                         tgt[k] = v
             self.notifier.configure(self.cfg.get('notify') or {})
+            if 'autostart' in patch:
+                self.set_autostart(bool(patch['autostart']))
             self.write_config()
         self.log.info('Runner', '全局配置已更新并写回')
         return True

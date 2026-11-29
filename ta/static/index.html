@@ -69,6 +69,9 @@ dialog .btns{justify-content:flex-end}
   <div class="row"><label>面板用户名</label><input id="gUser"></div>
   <div class="row"><label>面板密码（留空 = 不修改）</label><input id="gPwd" type="password"></div>
   <div class="row"><label>多账号错峰启动间隔（秒）</label><input id="gStagger"></div>
+  <div class="row"><label>开机自启（重启电脑后自动保活，强烈建议开启）</label>
+    <select id="gAutostart"><option value="true">启用</option><option value="false">关闭</option></select>
+    <div class="dim" style="font-size:11.5px;margin-top:2px">通过 Windows 计划任务实现；仅支持 Windows，Linux/Docker 用 systemd / restart: unless-stopped</div></div>
   <div class="row"><label>每日领取时间（全局默认）</label><input id="gClaimTime" placeholder="08:05"></div>
   <div class="row"><label>启动补跑领取（当日未领则启动即领）</label>
     <select id="gCatchup"><option value="true">启用</option><option value="false">关闭</option></select></div>
@@ -181,7 +184,9 @@ document.addEventListener('click',async(e)=>{
     const r=await fetch('/api/settings');const j=await r.json();
     if(j.ok){
       $('#gUser').value=j.panel.user||'admin';$('#gPwd').value='';
-      $('#gStagger').value=j.stagger_sec;$('#gClaimTime').value=(j.points.claim_time||'08:05');
+      $('#gStagger').value=j.stagger_sec;
+      $('#gAutostart').value=String(j.autostart&&j.autostart.enabled===true);
+      $('#gClaimTime').value=(j.points.claim_time||'08:05');
       $('#gCatchup').value=String(j.points.catchup_on_start!==false);$('#gPoll').value=j.points.poll_minutes||10;
       $('#gNotify').value=String(j.notify.enabled===true);$('#gWebhook').value=j.notify.wecom_webhook||'';
       $('#gCooldown').value=j.notify.cooldown_min??30;$('#gErr').textContent='';
@@ -200,6 +205,7 @@ document.addEventListener('click',async(e)=>{
         catchup_on_start:$('#gCatchup').value==='true',poll_minutes:parseInt($('#gPoll').value,10)||10};
       payload.notify={enabled:$('#gNotify').value==='true',wecom_webhook:$('#gWebhook').value.trim(),
         cooldown_min:parseInt($('#gCooldown').value,10)||30};
+      payload.autostart=$('#gAutostart').value==='true';
       const r=await fetch('/api/settings',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
       const j=await r.json();
       if(j.ok){toast('✅ '+j.hint);$('#globalDialog').close();load()}
