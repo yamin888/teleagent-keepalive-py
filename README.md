@@ -40,7 +40,7 @@ panel:
   host: 0.0.0.0
   port: 8591
   user: admin
-  password: "改成你的面板密码"     # 公网暴露务必修改
+  password: "admin"               # 默认 admin/admin，公网暴露务必修改
 
 accounts:
   - phone: "13800000000"        # 手机号（展示用，选填）

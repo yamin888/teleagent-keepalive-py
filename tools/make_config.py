@@ -1,6 +1,5 @@
-"""一键安装的配置引导：从环境变量读取账号信息，生成 data/config.yaml（面板密码自动生成）"""
+"""一键安装的配置引导：从环境变量读取账号信息，生成 data/config.yaml（默认面板密码 admin）"""
 import os
-import secrets
 import sys
 
 import yaml
@@ -21,7 +20,8 @@ if not login or not pwd:
     print('MISSING_INPUT')
     sys.exit(1)
 
-panel_pwd = secrets.token_urlsafe(9)
+# 面板默认账号密码 admin/admin（可在面板「全局配置」里改）
+panel_pwd = 'admin'
 cfg = {
     'panel': {'host': '0.0.0.0', 'port': 8591, 'user': 'admin', 'password': panel_pwd},
     'points': {'claim_time': '08:05', 'catchup_on_start': True, 'poll_minutes': 10},

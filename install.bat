@@ -23,7 +23,7 @@ if not defined PYEXE (
     echo [1/4] 未检测到 Python 3.10+，自动安装中（用户级安装，无需管理员）...
     set "PYINSTALLER=%TEMP%\python-3.12.8-amd64.exe"
     if not exist "%PYINSTALLER%" (
-        powershell -NoProfile -Command "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; try{ Invoke-WebRequest 'https://mirrors.huaweicloud.com/python/3.12.8/python-3.12.8-amd64.exe' -OutFile $env:PYINSTALLER -UseBasicParsing }catch{ Invoke-WebRequest 'https://www.python.org/ftp/python/3.12.8/python-3.12.8-amd64.exe' -OutFile $env:PYINSTALLER -UseBasicParsing }"
+        powershell -NoProfile -Command "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; try{ Invoke-WebRequest 'https://mirrors.huaweicloud.com/python/3.12.8/python-3.12.8-amd64.exe' -OutFile $env:PYINSTALLER -UseBasicParsing }catch{ try{ Invoke-WebRequest 'https://registry.npmmirror.com/-/binary/python/3.12.8/python-3.12.8-amd64.exe' -OutFile $env:PYINSTALLER -UseBasicParsing }catch{ Invoke-WebRequest 'https://www.python.org/ftp/python/3.12.8/python-3.12.8-amd64.exe' -OutFile $env:PYINSTALLER -UseBasicParsing } }"
     )
     if not exist "%PYINSTALLER%" (
         echo     下载失败，请手动安装 Python 3.12 后重试：https://www.python.org/downloads/
@@ -43,14 +43,18 @@ if not defined PYEXE (
 )
 
 rem ---------- [2/4] 虚拟环境 + 依赖 ----------
-echo [2/4] 安装依赖（国内镜像加速，首次约 1-3 分钟）...
+echo [2/4] 安装依赖（国内镜像优先，首次约 1-3 分钟）...
 if not exist ".venv\Scripts\python.exe" "%PYEXE%" -m venv .venv
 set "PYEXE=.venv\Scripts\python.exe"
-"%PYEXE%" -m pip install -q --upgrade pip -i https://pypi.tuna.tsinghua.edu.cn/simple >nul 2>nul
-"%PYEXE%" -m pip install -q -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
+"%PYEXE%" -m pip install -q --upgrade pip --timeout 15 -i https://pypi.tuna.tsinghua.edu.cn/simple >nul 2>nul
+"%PYEXE%" -m pip install -q -r requirements.txt --timeout 15 -i https://pypi.tuna.tsinghua.edu.cn/simple
 if errorlevel 1 (
-    echo     清华镜像失败，改用官方源重试...
-    "%PYEXE%" -m pip install -q -r requirements.txt
+    echo     清华镜像失败，改用阿里云镜像重试...
+    "%PYEXE%" -m pip install -q -r requirements.txt --timeout 15 -i https://mirrors.aliyun.com/pypi/simple/
+)
+if errorlevel 1 (
+    echo     阿里云镜像失败，改用官方源重试...
+    "%PYEXE%" -m pip install -q -r requirements.txt --timeout 20
 )
 if errorlevel 1 (
     echo     依赖安装失败，请检查网络后重试。
@@ -86,7 +90,7 @@ if errorlevel 1 (
 echo.
 echo     ★ 面板地址  http://127.0.0.1:8591
 echo     ★ 面板账号  admin
-echo     ★ 面板密码  见上方 PANEL_PWD（可在面板「全局配置」修改）
+echo     ★ 面板密码  admin（登录后建议在「⚙ 全局配置」里修改）
 echo.
 :config_done
 
