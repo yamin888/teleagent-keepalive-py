@@ -15,7 +15,7 @@ if os.path.exists(FP):
     sys.exit(0)
 
 login = os.environ.get('TA_LOGIN', '').strip()
-pwd = os.environ.get('TA_PWD', '')
+pwd = os.environ.get('TA_PASSWORD') or os.environ.get('TA_PWD', '')
 if not login or not pwd:
     print('MISSING_INPUT')
     sys.exit(1)

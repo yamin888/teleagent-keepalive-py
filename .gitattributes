@@ -1,0 +1,4 @@
+# Windows 批处理必须是 CRLF 换行。cmd 解析「含中文 + 只有 LF」的 .bat 会行定位错乱、直接闪退。
+# 这两行让 git 在检出、以及 GitHub 生成 Source code (zip) 时都产出 CRLF，不依赖本机 core.autocrlf。
+*.bat text eol=crlf
+*.cmd text eol=crlf
