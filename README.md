@@ -16,17 +16,24 @@ TeleAgent（天翼 AI 星辰）免费云电脑 **多账号保活 + 每日积分 
 
 ## 快速开始
 
-### 1. 安装
+### 方式一：Windows 一键安装（推荐，傻瓜式）
 
-需要 Python 3.10+：
+1. 下载本项目（Code → Download ZIP，解压）
+2. **双击 `install.bat`** —— 自动完成：安装 Python（国内镜像，无需管理员）→ 装依赖 → 问答式生成配置（自动生成面板密码）
+3. 安装完自动启动并打开浏览器 `http://127.0.0.1:8591`
+
+以后每次开机，双击 `start.bat` 即可（关闭窗口 = 停止保活）。
+想开机自动保活：任务计划程序 → 添加开机启动 `start.bat`。
+
+### 方式二：Docker（服务器/NAS）
 
 ```bash
-pip install -r requirements.txt
+docker compose up -d --build
 ```
 
-### 2. 配置
+浏览器打开 `http://<服务器IP>:8591`。账号在 `data/config.yaml` 里配置（首次启动自动生成模板）。
 
-首次运行会自动生成 `data/config.yaml`，或从 `config.example.yaml` 复制修改：
+### 方式三：手动（任何平台）
 
 ```yaml
 panel:
@@ -54,13 +61,7 @@ python -X utf8 main.py status        # 打印各账号状态 JSON
 
 浏览器打开 `http://127.0.0.1:8591`（账号密码即 panel 配置）。
 
-### 4. 开机自启（可选，Windows）
-
-```powershell
-schtasks /create /tn "TeleAgentPyKeepalive" ^
-  /tr "powershell -ExecutionPolicy Bypass -WindowStyle Hidden -File <项目路径>\start-py.ps1" ^
-  /sc onlogon /rl highest /f
-```
+> Windows 一键安装的用户无需手动操作以上步骤。
 
 ## 面板功能一览
 

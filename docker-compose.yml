@@ -1,0 +1,9 @@
+services:
+  teleagent-keepalive:
+    build: .
+    container_name: teleagent-keepalive
+    ports:
+      - "8591:8591"
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped
