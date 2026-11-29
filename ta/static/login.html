@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>登录 · TeleAgent 保活面板</title>
+<style>
+body{background:#0d1117;color:#c9d1d9;font:14px -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0}
+.box{background:#161b22;border:1px solid #21262d;border-radius:12px;padding:32px;width:300px}
+h1{font-size:17px;margin-bottom:18px;text-align:center}
+input{width:100%;box-sizing:border-box;background:#0d1117;border:1px solid #30363d;border-radius:6px;color:#c9d1d9;padding:9px 12px;margin-bottom:12px;font-size:14px}
+input:focus{outline:none;border-color:#58a6ff}
+button{width:100%;background:#1f6feb;border:none;border-radius:6px;color:#fff;padding:10px;font-size:14px;cursor:pointer}
+button:hover{background:#388bfd}
+#err{color:#f85149;font-size:12.5px;text-align:center;margin-top:10px;min-height:18px}
+</style>
+</head>
+<body>
+<div class="box">
+  <h1>🛰️ TeleAgent 保活面板</h1>
+  <input id="user" placeholder="面板账号" autocomplete="username">
+  <input id="pwd" type="password" placeholder="面板密码" autocomplete="current-password">
+  <button onclick="go()">登 录</button>
+  <div id="err"></div>
+</div>
+<script>
+async function go(){
+  const r=await fetch('/api/panel/login',{method:'POST',headers:{'content-type':'application/json'},
+    body:JSON.stringify({user:user.value,password:pwd.value})});
+  const j=await r.json().catch(()=>({}));
+  if(j.ok){location.href='/'}else{err.textContent=j.error||'登录失败'}
+}
+document.addEventListener('keydown',e=>{if(e.key==='Enter')go()});
+</script>
+</body>
+</html>

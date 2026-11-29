@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TeleAgent 保活面板</title>
+<style>
+:root{--bg:#0d1117;--card:#161b22;--line:#21262d;--tx:#c9d1d9;--sub:#8b949e;--ok:#3fb950;--warn:#d29922;--err:#f85149;--accent:#58a6ff}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--tx);font:14px/1.6 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;padding:24px}
+h1{font-size:20px;margin-bottom:4px}
+.sub{color:var(--sub);font-size:12px;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
+.card h2{font-size:15px;display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.dot{width:9px;height:9px;border-radius:50%;display:inline-block}
+.dot.ok{background:var(--ok)}.dot.warn{background:var(--warn)}.dot.err{background:var(--err)}.dot.off{background:var(--sub)}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+td{padding:3px 0;vertical-align:top}
+td.k{color:var(--sub);width:84px;white-space:nowrap}
+.btns{margin-top:12px;display:flex;flex-wrap:wrap;gap:8px}
+button{background:#21262d;color:var(--tx);border:1px solid #30363d;border-radius:6px;padding:5px 12px;font-size:12.5px;cursor:pointer}
+button:hover{background:#30363d;border-color:#8b949e}
+button.primary{background:#1f6feb;border-color:#1f6feb;color:#fff}
+button.primary:hover{background:#388bfd}
+button.danger:hover{border-color:var(--err);color:var(--err)}
+button:disabled{opacity:.45;cursor:not-allowed}
+input,select{background:#0d1117;border:1px solid #30363d;border-radius:6px;color:var(--tx);padding:6px 10px;font-size:13px;width:100%}
+input:focus,select:focus{outline:none;border-color:var(--accent)}
+.err{color:var(--err);font-size:12px;margin-top:8px;word-break:break-all}
+.good{color:var(--ok)}
+.dim{color:var(--sub)}
+.badge{display:inline-block;background:#21262d;border:1px solid #30363d;border-radius:10px;padding:0 8px;font-size:11px;margin-left:6px}
+.badge.on{color:var(--ok);border-color:var(--ok)}
+#toast{position:fixed;right:20px;bottom:20px;background:#1f6feb;color:#fff;padding:10px 16px;border-radius:8px;display:none;max-width:440px;word-break:break-all;box-shadow:0 4px 16px rgba(0,0,0,.5);z-index:9}
+.empty{color:var(--sub);text-align:center;padding:40px}
+dialog{background:var(--card);color:var(--tx);border:1px solid var(--line);border-radius:12px;padding:20px;min-width:340px;max-width:460px}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog h3{font-size:15px;margin-bottom:14px}
+dialog .row{margin-bottom:10px}
+dialog label{display:block;color:var(--sub);font-size:12px;margin-bottom:4px}
+dialog .btns{justify-content:flex-end}
+.claimhist{margin-top:8px;font-size:11.5px;color:var(--sub)}
+.claimhist b{color:var(--tx);font-weight:500}
+</style>
+</head>
+<body>
+<h1>🛰️ TeleAgent 保活面板</h1>
+<div class="sub" id="meta">加载中…</div>
+<div class="btns" style="margin-bottom:16px">
+  <button class="primary" id="btnAdd">➕ 添加账号</button>
+  <button id="btnGlobal">⚙ 全局配置</button>
+</div>
+
+<div class="card" id="addForm" style="display:none;margin-bottom:16px;max-width:560px">
+  <h2>添加账号</h2>
+  <div class="row"><label>登录名 *（实测用户名登录有效）</label><input id="fLoginName" placeholder="你的登录用户名"></div>
+  <div class="row"><label>密码 *</label><input id="fPassword" type="password"></div>
+  <div class="row"><label>手机号（选填，备注用）</label><input id="fPhone"></div>
+  <div class="row"><label>备注名（选填）</label><input id="fName"></div>
+  <div class="row"><label>保活间隔秒（选填）</label><input id="fRefresh" placeholder="300"></div>
+  <div class="row"><label>每日领取时间（选填）</label><input id="fClaim" placeholder="08:05"></div>
+  <div class="btns"><button class="primary" id="btnSubmitAdd">提交并登录</button><button id="btnCancelAdd">取消</button></div>
+  <div class="err" id="addErr"></div>
+</div>
+
+<dialog id="globalDialog">
+  <h3>⚙ 全局配置</h3>
+  <div class="row"><label>面板用户名</label><input id="gUser"></div>
+  <div class="row"><label>面板密码（留空 = 不修改）</label><input id="gPwd" type="password"></div>
+  <div class="row"><label>多账号错峰启动间隔（秒）</label><input id="gStagger"></div>
+  <div class="row"><label>每日领取时间（全局默认）</label><input id="gClaimTime" placeholder="08:05"></div>
+  <div class="row"><label>启动补跑领取（当日未领则启动即领）</label>
+    <select id="gCatchup"><option value="true">启用</option><option value="false">关闭</option></select></div>
+  <div class="row"><label>积分状态轮询间隔（分钟）</label><input id="gPoll"></div>
+  <div class="row"><label>企业微信通知</label>
+    <select id="gNotify"><option value="false">关闭</option><option value="true">启用</option></select></div>
+  <div class="row"><label>企微 Webhook 地址</label><input id="gWebhook" placeholder="https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=..."></div>
+  <div class="row"><label>通知冷却（分钟）</label><input id="gCooldown"></div>
+  <div class="btns"><button class="primary" id="btnSaveGlobal">保存（热生效）</button><button id="btnCloseGlobal">取消</button></div>
+  <div class="err" id="gErr"></div>
+</dialog>
+
+<dialog id="planDialog">
+  <h3 id="planTitle">电源管理 · 定时重启</h3>
+  <div class="row"><label>定时重启计划</label>
+    <select id="pEnabled"><option value="false">关闭</option><option value="true">启用</option></select></div>
+  <div class="row"><label>模式</label>
+    <select id="pMode"><option value="daily">每日</option><option value="weekly">每周</option></select></div>
+  <div class="row"><label>时间</label><input id="pTime" placeholder="04:30"></div>
+  <div class="row" id="pWeekRow"><label>星期（每周模式）</label>
+    <select id="pWeekday"><option value="0">周日</option><option value="1">周一</option><option value="2">周二</option><option value="3">周三</option><option value="4">周四</option><option value="5">周五</option><option value="6">周六</option></select></div>
+  <div class="dim" style="font-size:12px;margin-bottom:10px">到点调用平台 instance/restart 重启云电脑（不动部署机），约 3 分钟恢复；与积分领取错开执行。</div>
+  <div class="btns"><button class="primary" id="btnSavePlan">保存</button><button id="btnClosePlan">取消</button></div>
+  <div class="err" id="pErr"></div>
+</dialog>
+
+<div class="grid" id="grid"><div class="empty">加载中…</div></div>
+<div id="toast"></div>
+<script>
+const $ = (s)=>document.querySelector(s);
+let data=null, planIdx=-1;
+const WD='日一二三四五六';
+function toast(msg,ms=3200){const t=$('#toast');t.textContent=msg;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',ms)}
+function dotCls(s){return s==='online'?'ok':(s==='error'?'err':(s==='starting'||s==='healing'?'warn':'off'))}
+function esc(s){return String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+async function api(path){
+  const r=await fetch(path,{method:'POST'});
+  const j=await r.json().catch(()=>({ok:false,error:'响应异常'}));
+  if(!j.ok){toast('❌ '+(j.error||'操作失败'));return null}
+  return j;
+}
+const CLAIM_TXT={claimed:'领取成功 +100',already_claimed:'今日已领取',error:'领取异常'};
+function claimText(r){
+  if(!r)return '未领取过';
+  const t=new Date((r.at||0)*1000).toTimeString().slice(0,5);
+  const s=CLAIM_TXT[r.status]||r.status||'';
+  const bal=(r.balance!==undefined&&r.balance!==null)?` · 余额 ${r.balance}`:'';
+  const err=r.error?` · ${r.error.slice(0,40)}`:'';
+  return `${s}${bal}${err}（${t}）`;
+}
+function planText(p){
+  if(!p||!p.enabled)return {t:'关闭',on:false};
+  const mode=p.mode==='weekly'?`每周${WD[p.weekday]}`:'每日';
+  return {t:`${mode} ${p.time}`,on:true};
+}
+function render(){
+  if(!data)return;
+  const accs=data.accounts||[];
+  $('#meta').textContent=`刷新于 ${data.time} · ${accs.length} 个账号 · 保活/积分/定时重启全自动`;
+  if(!accs.length){$('#grid').innerHTML='<div class="empty">还没有账号，点「➕ 添加账号」</div>';return}
+  $('#grid').innerHTML=accs.map((a,i)=>{
+    const pl=planText(a.restart_plan);
+    const hist=(a.claim_history||[]).slice(0,3).map(h=>`<div>· ${CLAIM_TXT[h.status]||h.status||'—'}${h.balance!==undefined&&h.balance!==null?' · 余额 '+h.balance:''}${h.error?' · '+esc(h.error.slice(0,30)):''} · ${new Date((h.at||0)*1000).toTimeString().slice(0,5)}</div>`).join('');
+    return `
+  <div class="card">
+    <h2><span class="dot ${dotCls(a.state)}"></span>${esc(a.name)} <span style="color:var(--sub);font-weight:400">${esc(a.login_name||'')}${a.phone_masked?' · '+esc(a.phone_masked):''}</span></h2>
+    <table>
+      <tr><td class="k">实例状态</td><td class="${a.instance_status_text==='运行中'?'good':''}">${esc(a.instance_status_text||'未知')}${a.instance_info&&a.instance_info.instance_name?' · '+esc(a.instance_info.instance_name):''}</td></tr>
+      <tr><td class="k">登录态</td><td>${a.ok?`有效${a.days_left!==null&&a.days_left!==undefined?`，剩 ${a.days_left} 天`:''}`:'<span style="color:var(--err)">无凭据</span>'}</td></tr>
+      <tr><td class="k">保活</td><td>第 ${a.cycles} 轮 · 心跳 ${a.heartbeats} · 自愈 ${a.healed} · 换票 ${esc(a.last_ticket_text||'-')}</td></tr>
+      <tr><td class="k">积分</td><td>余额 <b>${a.balance??'-'}</b>${a.plan?' · '+esc(a.plan):''} · 每日 ${esc(a.claim_time||'-')}</td></tr>
+      <tr><td class="k">最近领取</td><td>${esc(claimText(a.last_result))}</td></tr>
+      <tr><td class="k">电源管理</td><td>定时重启 <span class="badge ${pl.on?'on':''}">${esc(pl.t)}</span>${a.last_restart_date?` · 上次 ${esc(a.last_restart_date)}`:''}</td></tr>
+    </table>
+    ${hist?`<div class="claimhist">领取记录：${hist}</div>`:''}
+    ${a.last_error?`<div class="err">⚠ ${esc(a.last_error)}</div>`:''}
+    <div class="btns">
+      <button class="primary" data-act="open" data-i="${i}">🖥️ 打开云电脑</button>
+      <button data-act="claim" data-i="${i}">💰 领积分</button>
+      <button data-act="relogin" data-i="${i}">🔑 重新登录</button>
+      <button data-act="plan" data-i="${i}">⏱ 定时重启</button>
+      <button data-act="restart" data-i="${i}" class="danger">↻ 立即重启</button>
+      <button data-act="rebuild" data-i="${i}" class="danger">⚠ 重置服务</button>
+      <button data-act="cancel" data-i="${i}">✖ 取消排队</button>
+      <button data-act="remove" data-i="${i}" class="danger">🗑 移除</button>
+    </div>
+  </div>`}).join('');
+}
+document.addEventListener('click',async(e)=>{
+  const t=e.target;
+  if(t.id==='btnAdd'){$('#addForm').style.display='block';$('#addErr').textContent='';return}
+  if(t.id==='btnCancelAdd'){$('#addForm').style.display='none';return}
+  if(t.id==='btnSubmitAdd'){
+    const payload={login_name:$('#fLoginName').value.trim(),password:$('#fPassword').value,
+      phone:$('#fPhone').value.trim(),name:$('#fName').value.trim()};
+    if($('#fRefresh').value.trim())payload.refresh_sec=parseInt($('#fRefresh').value.trim(),10);
+    if($('#fClaim').value.trim())payload.claim_time=$('#fClaim').value.trim();
+    if(!payload.login_name||!payload.password){$('#addErr').textContent='登录名和密码必填';return}
+    t.disabled=true;$('#addErr').textContent='';
+    try{
+      const r=await fetch('/api/accounts/add',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
+      const j=await r.json().catch(()=>({}));
+      if(j.ok){toast('✅ 已添加 '+j.name+'，正在登录…');$('#addForm').style.display='none';
+        ['fLoginName','fPassword','fPhone','fName','fRefresh','fClaim'].forEach(id=>$('#'+id).value='');load()}
+      else{$('#addErr').textContent=j.error||'添加失败'}
+    }finally{t.disabled=false}
+    return;
+  }
+  if(t.id==='btnGlobal'){
+    const r=await fetch('/api/settings');const j=await r.json();
+    if(j.ok){
+      $('#gUser').value=j.panel.user||'admin';$('#gPwd').value='';
+      $('#gStagger').value=j.stagger_sec;$('#gClaimTime').value=(j.points.claim_time||'08:05');
+      $('#gCatchup').value=String(j.points.catchup_on_start!==false);$('#gPoll').value=j.points.poll_minutes||10;
+      $('#gNotify').value=String(j.notify.enabled===true);$('#gWebhook').value=j.notify.wecom_webhook||'';
+      $('#gCooldown').value=j.notify.cooldown_min??30;$('#gErr').textContent='';
+      $('#globalDialog').showModal();
+    }else toast('❌ 读取配置失败');
+    return;
+  }
+  if(t.id==='btnCloseGlobal'){$('#globalDialog').close();return}
+  if(t.id==='btnSaveGlobal'){
+    t.disabled=true;$('#gErr').textContent='';
+    try{
+      const payload={panel:{user:$('#gUser').value.trim()}};
+      if($('#gPwd').value)payload.panel.password=$('#gPwd').value;
+      payload.stagger_sec=parseInt($('#gStagger').value,10)||20;
+      payload.points={claim_time:$('#gClaimTime').value.trim()||'08:05',
+        catchup_on_start:$('#gCatchup').value==='true',poll_minutes:parseInt($('#gPoll').value,10)||10};
+      payload.notify={enabled:$('#gNotify').value==='true',wecom_webhook:$('#gWebhook').value.trim(),
+        cooldown_min:parseInt($('#gCooldown').value,10)||30};
+      const r=await fetch('/api/settings',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
+      const j=await r.json();
+      if(j.ok){toast('✅ '+j.hint);$('#globalDialog').close();load()}
+      else $('#gErr').textContent=j.error||'保存失败';
+    }finally{t.disabled=false}
+    return;
+  }
+  if(t.id==='btnClosePlan'){$('#planDialog').close();return}
+  if(t.id==='btnSavePlan'){
+    t.disabled=true;$('#pErr').textContent='';
+    try{
+      const payload={enabled:$('#pEnabled').value==='true',mode:$('#pMode').value,
+        time:$('#pTime').value.trim()||'04:30',weekday:parseInt($('#pWeekday').value,10)};
+      const r=await fetch(`/api/account/${planIdx}/plan`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
+      const jj=await r.json();
+      if(jj.ok){toast('✅ 定时重启计划已保存');$('#planDialog').close();load()}
+      else $('#pErr').textContent=jj.error||'保存失败';
+    }finally{t.disabled=false}
+    return;
+  }
+  const b=e.target.closest('button[data-act]');
+  if(!b)return;
+  b.disabled=true;
+  try{
+    const act=b.dataset.act,i=b.dataset.i;
+    const acc=data&&data.accounts&&data.accounts[i];
+    if(act==='open'){
+      const j=await api(`/api/account/${i}/open`);
+      if(j&&j.url){window.open(j.url,'_blank');toast('✅ 已生成入口 URL，已在新窗口打开')}
+    }else if(act==='claim'){
+      const j=await api(`/api/account/${i}/claim`);
+      if(j){const r=j.result||{};toast(`💰 ${CLAIM_TXT[r.status]||r.status||'完成'}${r.balance!==undefined&&r.balance!==null?' · 余额 '+r.balance:''}${r.error?' · '+r.error:''}`)}
+    }else if(act==='relogin'){
+      const j=await api(`/api/account/${i}/relogin`);
+      if(j)toast('✅ 重登成功'+(j.expires_text?'，至 '+j.expires_text:''));
+    }else if(act==='plan'){
+      planIdx=i;
+      const p=(acc&&acc.restart_plan)||{};
+      $('#pEnabled').value=String(p.enabled===true);$('#pMode').value=p.mode||'daily';
+      $('#pTime').value=p.time||'04:30';$('#pWeekday').value=String(p.weekday??0);
+      $('#pWeekRow').style.display=$('#pMode').value==='weekly'?'block':'none';
+      $('#planTitle').textContent=`电源管理 · 定时重启（${acc?acc.name:''}）`;
+      $('#pErr').textContent='';$('#planDialog').showModal();
+    }else if(act==='restart'){
+      if(confirm('确认重启云电脑实例？（平台级重启，约 3 分钟恢复）')){
+        const j=await api(`/api/account/${i}/restart`);if(j)toast('✅ 重启已下发')}
+    }else if(act==='rebuild'){
+      const ans=prompt('⚠ 重置服务会清除系统盘安装的软件与数据（工作空间/任务保留），约 2 分钟。\n输入 RESET 确认执行：');
+      if(ans==='RESET'){const j=await api(`/api/account/${i}/rebuild`);if(j)toast('✅ 重置已下发，约 2 分钟完成')}
+      else if(ans!==null)toast('未确认，已取消');
+    }else if(act==='cancel'){
+      const j=await api(`/api/account/${i}/cancel`);if(j)toast('✅ 取消排队已下发');
+    }else if(act==='remove'){
+      const name=acc?acc.name:'该账号';
+      if(confirm(`确认移除账号 ${name}？（写回配置并停止其保活）`)){
+        const j=await api(`/api/accounts/${i}/remove`);if(j)toast('✅ 已移除 '+j.name)}
+    }
+    load();
+  }finally{b.disabled=false}
+});
+$('#pMode').addEventListener('change',()=>{$('#pWeekRow').style.display=$('#pMode').value==='weekly'?'block':'none'});
+async function load(){
+  try{
+    const r=await fetch('/api/status');
+    if(r.status===401){location.href='/login';return}
+    data=await r.json();
+    render();
+  }catch(e){$('#meta').textContent='加载失败：'+e}
+}
+load();
+setInterval(load,5000);
+</script>
+</body>
+</html>

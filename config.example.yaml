@@ -1,0 +1,29 @@
+# TeleAgent 多账号保活配置
+panel:
+  host: 0.0.0.0        # 对公网暴露前建议改 127.0.0.0.1 并走隧道，或务必改掉默认密码
+  port: 8590
+  user: admin
+  password: admin123   # ← 改掉我
+
+# 积分全局默认（可在每个账号里用 claim_time 覆盖）
+points:
+  claim_time: "08:05"
+  catchup_on_start: true
+  poll_minutes: 10
+
+notify:
+  enabled: false
+  wecom_webhook: ""
+  cooldown_min: 30
+
+# 错峰启动间隔（秒），多账号避免同 IP 同时登录
+stagger_sec: 20
+
+accounts:
+  - phone: "13800000000"
+    password: "你的密码"
+    # name: 别名（可选，默认手机号打码）
+    enabled: true
+    refresh_sec: 300      # 保活间隔，建议 240-600
+    claim_time: "08:05"   # 每日积分领取时间（可选）
+    relogin_days: 7       # JWT 剩余天数低于该值自动重登
