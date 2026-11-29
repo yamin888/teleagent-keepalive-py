@@ -143,10 +143,42 @@ class TeleLogin:
         return {'cookie': h} if h else {}
 
     # ---------- 账号密码登录 → operationToken ----------
+    def _try_login_flow(self):
+        """建立平台「登录流」会话（对应 ihpdc/xingchenbaohuo-pdc PR#2 的分析）：
+        走一遍 agent cowork/auth → aicloud authorize → master-auth 重定向链，
+        种下 uc_login_flow 等会话 Cookie，并从最终 URL 解析当前 redirect_uri/client_id。
+        平台 2026-11 起 code 需在同登录流内兑换，海外/异地部署不建流会换不到
+        operationToken。失败时返回默认值并清空 Cookie（回退直连流，国内实测可用）。
+        """
+        start = ('https://agent.teleai.com.cn/superCowork/sapi/cowork/auth'
+                 '?source=4&state=https://agent.teleai.com.cn/teleagent')
+        try:
+            chain = self.session.get(start, timeout=10, allow_redirects=True)
+            final_url = str(chain.url)
+            from urllib.parse import unquote
+            m = re.search(r'redirect_uri=([^&]+)', final_url)
+            redirect_uri = unquote(m.group(1)) if m else SUPER_REDIRECT
+            m = re.search(r'client_id=([^&]+)', final_url)
+            client_id = m.group(1) if m else SUPER_CLIENT_ID
+            n_cookies = len(self.session.cookies)
+            if n_cookies == 0:
+                raise LoginError('登录流未种下会话 Cookie')
+            self.log.info(self.tag, f'登录流已建立（cookies={n_cookies}，client_id={client_id[:12]}…）')
+            return redirect_uri, client_id
+        except Exception as e:
+            self.log.warn(self.tag, f'登录流建立失败（{str(e)[:60]}），回退直连流')
+            try:
+                self.session.cookies.clear()
+            except Exception:
+                pass
+            return SUPER_REDIRECT, SUPER_CLIENT_ID
+
     def login_by_password(self, account: str, password: str) -> dict:
         if not account or not password:
             raise LoginError('账号或密码为空')
         account = str(account).strip().lower()  # AAD 绑定：服务端按小写账号解密
+
+        redirect_uri, client_id = self._try_login_flow()
 
         key_res = self._req(API + '/upms/public/auth/getRsaPublicKey', method='GET').json()
         if not key_res or key_res.get('code') != OK_CODE:
@@ -160,7 +192,7 @@ class TeleLogin:
         iv = uuid.uuid4().bytes[:12]          # 12 bytes
         timestamp = int(time.time() * 1000)
         request_id = str(uuid.uuid4())
-        aad = f'loginName={account}&keyId={key_id}&timestamp={timestamp}&requestId={request_id}&clientId={SUPER_CLIENT_ID}'
+        aad = f'loginName={account}&keyId={key_id}&timestamp={timestamp}&requestId={request_id}&clientId={client_id}'
 
         gcm = AES.new(aes_key, AES.MODE_GCM, nonce=iv)
         gcm.update(aad.encode('utf-8'))
@@ -176,8 +208,8 @@ class TeleLogin:
             'keyId': key_id,
             'timestamp': timestamp,
             'requestId': request_id,
-            'redirectUri': SUPER_REDIRECT,
-            'clientId': SUPER_CLIENT_ID,
+            'redirectUri': redirect_uri,
+            'clientId': client_id,
             'encryptedKeyIv': _b64(encrypted_key_iv),
             'ciphertext': _b64(ct),
             'tag': _b64(tag),

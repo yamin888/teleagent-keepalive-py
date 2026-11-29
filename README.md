@@ -82,6 +82,7 @@ python -X utf8 main.py status        # 打印各账号状态 JSON
 4. 滑块图可能含干扰拼图块，按最大白色描边连通域识别；全失败时退避自动重试即可
 5. 新版 `operationToken` 是**不透明令牌**（非 JWT，无 exp 字段），过期管理需容错
 6. 部分账号**登录名要用用户名而非手机号**
+7. 平台 2026-11 起采用「登录流」授权：`code` 必须在同一 `uc_login_flow` 会话内兑换，否则换不到 operationToken（见 [ihpdc/xingchenbaohuo-pdc PR#2](https://github.com/ihpdc/xingchenbaohuo-pdc/pull/2) 的分析）。本版登录前先走 authorize 链路建流并带回退，海外/异地部署同样适用
 
 ## 常见问题
 
