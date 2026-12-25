@@ -50,7 +50,9 @@ class Runner:
             # 状态键统一用登录名（与面板 add_account 一致）
             key = str(acc.get('login_name') or acc.get('phone') or i)
             sub = self._state.setdefault(key, {})
-            s = AccountSession({**acc, '_data_dir': self.cfg.get('_data_dir')},
+            # _points：全局 points 配置的引用（claim_time / catchup_on_start / poll_minutes 的默认值）
+            s = AccountSession({**acc, '_data_dir': self.cfg.get('_data_dir'),
+                                '_points': self.cfg.setdefault('points', {})},
                                self.log, self.notifier, sub, self.save_state)
             self.sessions.append(s)
         if not self.sessions:
@@ -89,8 +91,10 @@ class Runner:
             'password': str(acc.get('password')).strip(),
             'enabled': True,
             'refresh_sec': max(60, int(acc.get('refresh_sec') or 300)),
-            'claim_time': str(acc.get('claim_time') or '08:05'),
         }
+        # 领取时间留空 = 跟随全局默认（不再写死 08:05，否则全局配置对它不生效）
+        if str(acc.get('claim_time') or '').strip():
+            entry['claim_time'] = str(acc['claim_time']).strip()
         if str(acc.get('name') or '').strip():
             entry['name'] = str(acc['name']).strip()
         fp = self.cfg.get('_file')
@@ -106,7 +110,8 @@ class Runner:
         self.cfg.setdefault('accounts', []).append(entry)
         key = login_name
         sub = self._state.setdefault(key, {})
-        s = AccountSession({**entry, '_data_dir': self.cfg.get('_data_dir')},
+        s = AccountSession({**entry, '_data_dir': self.cfg.get('_data_dir'),
+                            '_points': self.cfg.setdefault('points', {})},
                            self.log, self.notifier, sub, self.save_state)
         self.sessions.append(s)
         s.start(0)

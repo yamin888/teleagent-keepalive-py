@@ -1,11 +1,12 @@
 # 账号会话：登录态管理 + 保活循环 + 积分调度（每账号一个线程）
-# 循环节奏：10s 一拍；保活按 refresh_sec；积分按 claim_time 每日一次 + 启动补跑
+# 循环节奏：10s 一拍；保活按 refresh_sec；积分按 claim_time 每日一次 + 启动补跑，失败后 30 分钟退避、当天重试直到成功
 import json
 import os
 import re
 import threading
 import time
 
+from .clock import DEFAULT_RESTART, bj_now, parse_hhmm
 from .login import TeleLogin, LoginError, parse_jwt_exp
 from .keepalive import KeepAlive, SessionInvalid, STATUS_TEXT
 from .points import PointsApi
@@ -18,8 +19,13 @@ def mask_phone(acc: str) -> str:
     return (acc[:2] + '***' + acc[-1:]) if len(acc) > 4 else acc
 
 
-def today() -> str:
-    return time.strftime('%Y-%m-%d')
+def _as_bool(v, default=False) -> bool:
+    """配置里的布尔值容错：yaml / 面板可能给字符串 'false'、0 等"""
+    if v is None or v == '':
+        return default
+    if isinstance(v, str):
+        return v.strip().lower() not in ('false', '0', 'no', 'off')
+    return bool(v)
 
 
 class AccountSession:
@@ -31,10 +37,10 @@ class AccountSession:
         self.phone = str(cfg.get('phone') or '').strip()
         self.password = str(cfg.get('password') or '')
         self.refresh_sec = max(60, int(cfg.get('refresh_sec', 300)))
-        self.claim_time = cfg.get('claim_time') or '08:05'
         self.auto_relogin = cfg.get('auto_relogin', True)
         self.relogin_days = int(cfg.get('relogin_days', 7))
-        self.catchup_on_start = bool(cfg.get('catchup_on_start', True))
+        # 全局 points 配置的引用（面板改全局配置时原地更新 → 各账号热生效）
+        self._gpoints = cfg.get('_points') if isinstance(cfg.get('_points'), dict) else {}
         # 电源管理：定时重启计划 {enabled, mode: daily|weekly, time: HH:MM, weekday: 0-6(0=周日)}
         rp = dict(cfg.get('restart_plan') or {})
         self.restart_plan = {
@@ -44,6 +50,9 @@ class AccountSession:
             'weekday': int(rp.get('weekday', 0)),
         }
         self.claiming = False
+        self._claim_lock = threading.Lock()  # 领取不重入：账号线程 / 面板手动同时触发时只放一个
+        self._skip_day = None  # catchup_on_start 关闭且启动时已过点：当天不补领
+        self._fail_notified_day = None  # 当天已推过「领取异常」，持续失败不刷屏
 
         self.log = log
         self.notifier = notifier
@@ -97,9 +106,40 @@ class AccountSession:
         self.ka = KeepAlive(self, log)
         self.api = PointsApi(self, log)
 
+    # ---------- 积分配置：账号级覆盖 > 全局 points 默认（面板改全局配置热生效） ----------
+    @property
+    def claim_time(self):
+        # 账号里仍是出厂默认 08:05 的视为没单独设置（多为安装脚本 / 面板自动写入），跟随全局默认
+        v = str(self.cfg.get('claim_time') or '').strip()
+        if v and v != '08:05':
+            return v
+        return str(self._gpoints.get('claim_time') or v or '08:05')
+
+    @property
+    def catchup_on_start(self):
+        v = self.cfg.get('catchup_on_start')
+        if v is None or v == '':
+            v = self._gpoints.get('catchup_on_start')
+        return _as_bool(v, True)
+
+    @property
+    def poll_min(self):
+        try:
+            return max(2, int(self._gpoints.get('poll_minutes', 10)))
+        except (TypeError, ValueError):
+            return 10
+
     # ---------- 通知 ----------
-    def notify(self, kind, title, detail=''):
-        self.notifier.event(kind, title, detail)
+    def notify(self, kind, title, detail='', cooldown_min=None):
+        # cooldown_min：该类事件的冷却下限（分钟，同原版 lib/notify.js 的 cooldownMin），不传用全局 cooldown_min
+        # 通知是旁路：调用出错只记日志，不能反过来把已成功的领取/保活记成失败（issue #1）
+        try:
+            override = cooldown_min * 60 if cooldown_min is not None else None
+            # 冷却键与标题按账号区分：多账号互不吞通知，一眼看得出是哪个账号
+            self.notifier.event(f'{kind}:{self.login_name}', f'[{self.name}] {title}', detail,
+                                cooldown_override=override)
+        except Exception as e:
+            self.log.warn('Notify', f'通知调用失败（{kind}）：{e}')
 
     def mask_phone_(self):
         return mask_phone(self.phone)
@@ -192,23 +232,20 @@ class AccountSession:
 
     # ---------- 积分 ----------
     def maybe_claim(self, force=False, catchup=False):
+        """到点领取。返回 None = 本次无需领取；否则为结果（status: claimed / already_claimed / error / busy）"""
         st = self.state
-        t = today()
-        if st.get('last_claim_date') == t and not force:
-            return
-        if force or catchup:
-            due = True
-        else:
-            hh, mm = (self.claim_time or '08:05').split(':')[:2]
-            lt = time.localtime()
-            due = (int(hh), int(mm)) <= (lt.tm_hour, lt.tm_min)
-        if not due:
-            return
-        # 同一天失败后 30 分钟退避
-        if st.get('last_attempt_date') == t and not force:
-            last_fail = st.get('last_fail_at', 0)
-            if last_fail and time.time() - last_fail < 1800:
+        n = bj_now()
+        t = f'{n:%Y-%m-%d}'
+        if not force:
+            if st.get('last_claim_date') == t or self._skip_day == t:
                 return
+            if not catchup and parse_hhmm(self.claim_time) > (n.hour, n.minute):
+                return  # 未到点（catchup = 启动补跑：当天没领过就立即领）
+            # 同一天失败后 30 分钟退避；账号线程每拍都会回来检查，当天一直重试到成功
+            if st.get('last_attempt_date') == t and time.time() - st.get('last_fail_at', 0) < 1800:
+                return
+        if not self._claim_lock.acquire(blocking=False):
+            return {'status': 'busy'}  # 领取进行中（面板手动 / 另一线程），不重入
         self.claiming = True
         try:
             r = self.api.claim_via_api()
@@ -216,28 +253,43 @@ class AccountSession:
             if r['status'] in ('claimed', 'already_claimed'):
                 st['last_claim_date'] = t
                 self.log.info(f'Claim:{self.name}', f"结果：{r['status']}，余额 {r.get('balance')}")
-                if r['status'] == 'claimed':
-                    self.notify('claim', '积分已领取', f"今日 +100 积分\n余额：{r.get('balance') or '未知'}", 60)
             st['last_attempt_date'] = t
             st.pop('last_fail_at', None)
+            self._fail_notified_day = None  # 领取成功，「领取异常」通知重新武装
+            self._push_claim_history()
             self.save_state_fn()
+            # 先记账落盘、再通知（同原版 scheduler.js）：通知出问题不影响已到账的领取
+            if r['status'] == 'claimed':
+                self.notify('claim', '积分已领取', f"今日 +100 积分\n余额：{r.get('balance') or '未知'}", 60)
+            return self.last_result
         except Exception as e:
             st['last_attempt_date'] = t
             st['last_fail_at'] = time.time()
             self.last_result = {'status': 'error', 'error': str(e), 'at': time.time()}
-            self.log.error(f'Claim:{self.name}', f'领取异常: {e}')
-            self.notify('claim-fail', '积分领取异常', f'原因：{e}', 60)
+            first_fail = self._fail_notified_day != t
+            (self.log.error if first_fail else self.log.warn)(
+                f'Claim:{self.name}', ('领取异常: ' if first_fail else '重试仍失败: ') + str(e))
+            self._push_claim_history()
+            self.save_state_fn()  # 失败也落盘：退避窗口与失败记录重启后不丢
+            # 持续失败不刷屏：每天最多推一条「领取异常」，领取成功后重新武装
+            if first_fail:
+                self._fail_notified_day = t
+                self.notify('claim-fail', '积分领取异常', f'原因：{e}', 60)
+            return self.last_result
         finally:
             self.claiming = False
-            # 领取记录（最近 5 条）
-            try:
-                hist = st.setdefault('claim_history', [])
-                hist.insert(0, {'at': time.time(), 'status': (self.last_result or {}).get('status'),
-                                'balance': (self.last_result or {}).get('balance'),
-                                'error': (self.last_result or {}).get('error')})
-                del hist[5:]
-            except Exception:
-                pass
+            self._claim_lock.release()
+
+    def _push_claim_history(self):
+        """领取记录（最近 5 条）"""
+        try:
+            hist = self.state.setdefault('claim_history', [])
+            hist.insert(0, {'at': time.time(), 'status': (self.last_result or {}).get('status'),
+                            'balance': (self.last_result or {}).get('balance'),
+                            'error': (self.last_result or {}).get('error')})
+            del hist[5:]
+        except Exception:
+            pass
 
     # ---------- 电源：定时重启计划 ----------
     def update_plan(self, plan: dict):
@@ -261,15 +313,15 @@ class AccountSession:
         if time.time() < self.restarting_until:
             return
         try:
-            hh, mm = str(rp.get('time') or '04:30').split(':')[:2]
-            lt = time.localtime()
-            if (int(hh), int(mm)) != (lt.tm_hour, lt.tm_min):
+            n = bj_now()
+            if parse_hhmm(rp.get('time'), DEFAULT_RESTART) != (n.hour, n.minute):
                 return
-            if rp.get('mode') == 'weekly' and lt.tm_wday != int(rp.get('weekday', 0)):
+            if rp.get('mode') == 'weekly' and n.weekday() != int(rp.get('weekday', 0)):
                 return
-            if self.state.get('last_restart_date') == today():
+            t = f'{n:%Y-%m-%d}'
+            if self.state.get('last_restart_date') == t:
                 return
-            self.state['last_restart_date'] = today()
+            self.state['last_restart_date'] = t
             self.save_state_fn()
             self.log.info(f'Power:{self.name}', '定时重启计划触发')
             self.ka.platform_restart()
@@ -283,9 +335,7 @@ class AccountSession:
         self.log.info(tag, '账号线程启动')
         last_ka = 0
         last_points_poll = 0
-        poll_min = 10
         catchup_done = False
-        claimed_today_marked = False
         while not self.stop_event.is_set():
             try:
                 # 1. 登录态
@@ -294,21 +344,21 @@ class AccountSession:
                 if self.jwt and time.time() - last_ka >= self.refresh_sec:
                     last_ka = time.time()
                     self.keepalive_round()
-                # 3. 积分：启动补跑（catchup_on_start）+ 每日 claim_time
+                # 3. 积分：启动补跑（catchup_on_start）+ 每拍检查是否到点（失败后 30 分钟退避，当天重试到成功）
                 if self.jwt and not catchup_done:
                     catchup_done = True
                     if self.catchup_on_start:
                         self.maybe_claim(catchup=True)
+                    else:
+                        # 不补跑：启动时已过今天的领取时间，今天就不再领，等明天到点
+                        #（恰好在领取那一分钟内启动仍算到点，不算「已过」）
+                        n = bj_now()
+                        if parse_hhmm(self.claim_time) < (n.hour, n.minute):
+                            self._skip_day = f'{n:%Y-%m-%d}'
                 if self.jwt:
-                    hh, mm = (self.claim_time or '08:05').split(':')[:2]
-                    now_lt = time.localtime()
-                    if (int(hh), int(mm)) == (now_lt.tm_hour, now_lt.tm_min) and not claimed_today_marked:
-                        self.maybe_claim()
-                        claimed_today_marked = True
-                    elif (int(hh), int(mm)) != (now_lt.tm_hour, now_lt.tm_min):
-                        claimed_today_marked = False
-                # 4. 积分状态轮询（兼作账号活动信号）
-                if self.jwt and time.time() - last_points_poll >= poll_min * 60:
+                    self.maybe_claim()
+                # 4. 积分状态轮询（兼作账号活动信号；间隔取全局配置，面板改了即生效）
+                if self.jwt and time.time() - last_points_poll >= self.poll_min * 60:
                     last_points_poll = time.time()
                     self.api.refresh_points()
                 # 5. 定时重启计划

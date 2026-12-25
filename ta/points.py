@@ -55,8 +55,13 @@ class PointsApi:
 
     @staticmethod
     def _task_completed(dt):
+        """今日每日积分是否已领，两个信号任一为真即已领：
+        daily_task.claimed_today（官方客户端判定「今日已领」的依据）或 activity_data 里的 completed"""
         try:
-            acts = ((dt or {}).get('data') or {}).get('activity_data') or []
+            data = (dt or {}).get('data') or {}
+            if (data.get('daily_task') or {}).get('claimed_today') is True:
+                return True
+            acts = data.get('activity_data') or []
             for a in acts:
                 if 'checkTask' in (a.get('jump_url') or '') and a.get('action_status') == 'completed':
                     return True

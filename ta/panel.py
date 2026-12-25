@@ -8,6 +8,8 @@ import time
 from fastapi import FastAPI, Request, Response, HTTPException
 from fastapi.responses import FileResponse, JSONResponse
 
+from .clock import bj_now
+
 STATIC_DIR = os.path.join(os.path.dirname(__file__), 'static')
 COOKIE = 'panel_session'
 SESSION_TTL = 7 * 86400
@@ -138,8 +140,10 @@ def build_app(runner, cfg, log):
         if not s:
             return JSONResponse({'ok': False, 'error': '账号不存在'}, status_code=404)
         try:
-            await run_bg(s.maybe_claim, force=True)
-            return JSONResponse({'ok': True, 'result': s.last_result})
+            r = await run_bg(s.maybe_claim, force=True)
+            if r and r.get('status') == 'busy':
+                return JSONResponse({'ok': False, 'error': '领取任务正在执行，请稍后再试'}, status_code=409)
+            return JSONResponse({'ok': True, 'result': r or s.last_result})
         except Exception as e:
             return JSONResponse({'ok': False, 'error': str(e)}, status_code=500)
 
@@ -215,6 +219,24 @@ def build_app(runner, cfg, log):
                                  'panel': {'user': p.get('user'), 'host': p.get('host'), 'port': p.get('port')}})
         except Exception as e:
             return JSONResponse({'ok': False, 'error': str(e)}, status_code=400)
+
+    # ---------- 通知测试 ----------
+    @app.post('/api/notify/test')
+    async def api_notify_test(request: Request):
+        """发一条测试通知：body 里的 wecom_webhook 优先（没保存也能先测），否则用已保存的配置"""
+        try:
+            b = await request.json()
+        except Exception:
+            b = {}
+        if not isinstance(b, dict):
+            b = {}
+        ok, err = await run_bg(runner.notifier.send, '测试消息',
+                               '收到这条消息，说明企微通知已配置成功。\n'
+                               f'时间：{bj_now():%Y-%m-%d %H:%M:%S}',
+                               b.get('wecom_webhook') or None)
+        if ok:
+            return JSONResponse({'ok': True})
+        return JSONResponse({'ok': False, 'error': err or '发送失败'}, status_code=400)
 
     async def run_bg(fn, *a, **kw):
         # 阻塞网络调用丢线程池，避免卡住事件循环
