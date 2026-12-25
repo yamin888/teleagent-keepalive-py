@@ -5,10 +5,10 @@ panel:
   user: admin
   password: admin      # 默认 admin/admin，公网暴露务必修改！
 
-# 积分全局默认（可在每个账号里用 claim_time 覆盖）
+# 积分全局默认（时间均为北京时间；账号里单独写了非 08:05 的 claim_time 时以账号为准）
 points:
   claim_time: "08:05"
-  catchup_on_start: true
+  catchup_on_start: true   # 启动时当天还没领就立即补领；false = 启动时已过点就等明天
   poll_minutes: 10
 
 notify:
@@ -26,5 +26,5 @@ accounts:
     # name: 别名（可选，默认手机号打码）
     enabled: true
     refresh_sec: 300      # 保活间隔，建议 240-600
-    claim_time: "08:05"   # 每日积分领取时间（可选）
+    claim_time: "08:05"   # 每日积分领取时间（可选；留空或 08:05 = 跟随全局默认）
     relogin_days: 7       # JWT 剩余天数低于该值自动重登
